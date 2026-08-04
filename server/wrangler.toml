@@ -1,0 +1,12 @@
+name = "mokashi-sync"
+main = "worker.js"
+compatibility_date = "2026-08-04"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "mokashi"
+database_id = "af396f34-1312-44a1-8adc-ddfb55596ded"
+
+[[r2_buckets]]
+binding = "FILES"
+bucket_name = "mokashi-papers"

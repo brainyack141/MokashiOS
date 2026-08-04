@@ -1,0 +1,10 @@
+# wrangler.jsonc publishes `assets.directory: "."`, which means everything here
+# is served publicly. Without this file that includes .git — the full history,
+# publicly downloadable. Keep these exclusions.
+.git
+.vercel
+.claude
+node_modules
+server
+.assetsignore
+.gitignore

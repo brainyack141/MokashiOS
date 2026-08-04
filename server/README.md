@@ -1,0 +1,93 @@
+# Mokashi sync server
+
+**Live at https://mokashi-sync.emailsio.workers.dev** — deployed 5 August 2026.
+
+Stores encrypted household records on Cloudflare's free tier: D1 for the records
+(5 GB), R2 for the scans (10 GB, no egress charges). Neither pauses when idle.
+
+> **Always deploy with `--config`.** The repo root contains a `wrangler.jsonc`
+> for the static site whose `assets.directory` is `.` — running a bare
+> `wrangler deploy` from the root publishes the whole working tree, `.git`
+> included. Use:
+>
+> ```bash
+> wrangler deploy --config server/wrangler.toml
+> ```
+>
+> The root `.assetsignore` now excludes `.git`, but the explicit config is what
+> guarantees you deploy the sync Worker rather than the site.
+
+The server holds ciphertext only. It has no account table — the space id is the
+SHA-256 of the caller's bearer token, which the browser derives from the
+household passphrase. Getting the passphrase wrong doesn't produce an error; it
+produces a different, empty space.
+
+## Deploying
+
+Steps 1 and 2 need your Cloudflare login, so they're yours to run.
+
+**1. Make an account** at https://dash.cloudflare.com/sign-up — free, no card.
+
+**2. Install wrangler and log in.**
+
+```bash
+npm install -g wrangler && wrangler login
+```
+
+**3. Create the database and the bucket.**
+
+```bash
+cd server && wrangler d1 create mokashi && wrangler r2 bucket create mokashi-papers
+```
+
+`d1 create` prints a `database_id`. Paste it into `wrangler.toml`, replacing
+`PASTE_DATABASE_ID_HERE`.
+
+**4. Create the table and deploy.**
+
+```bash
+cd server && wrangler d1 execute mokashi --remote --file=schema.sql && wrangler deploy
+```
+
+`deploy` prints a URL like `https://mokashi-sync.emailsio.workers.dev`.
+
+**5. Turn on sync in the app.** Bottom of the sidebar → *Turn on sync*. Paste the
+URL, pick a household name, keep the generated passphrase, and write it down. On
+every other device, enter the same three things.
+
+## Checking it works
+
+```bash
+curl -H "authorization: Bearer $(python3 -c 'print("a"*64)')" https://mokashi-sync.emailsio.workers.dev/health
+```
+
+`{"ok":true}` means it's up. Without a well-formed token you get a 401.
+
+## Running it locally
+
+```bash
+cd server && npm install wrangler && npx wrangler d1 execute mokashi --local --file=schema.sql && npx wrangler dev --local
+```
+
+Local mode needs a `database_id` that parses as a UUID; any dummy value works
+since nothing talks to Cloudflare. Point the app's *Server address* at
+`http://127.0.0.1:8787`.
+
+## What it costs to run over the limit
+
+Nothing, unless the household files tens of thousands of scans. The free tier
+covers 5 GB of records, 10 GB of files, 100k requests a day, and 5M database
+reads a day. A household syncing a few times an hour uses a rounding error of
+that.
+
+## Things worth knowing
+
+- **The passphrase is unrecoverable.** No reset, by design — the server has
+  nothing to reset it with. Write it down somewhere physical.
+- **There is no rate limiting.** A weak passphrase could in principle be guessed
+  by hammering `/pull`. The generated six-word phrase is far beyond that, but if
+  someone types their own, it matters. Cloudflare's WAF can add a rate limit
+  rule on the free plan if you want the belt as well as the braces.
+- **Deletes are tombstones**, not removals — a deleted record keeps its id and
+  timestamp forever so other devices learn about the deletion. The payload and
+  the file are dropped, so nothing meaningful is retained.

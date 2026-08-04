@@ -1,0 +1,9 @@
+.vercel
+node_modules
+.wrangler
+server/wrangler.local.toml
+
+.dev.vars*
+!.dev.vars.example
+.env*
+!.env.example
