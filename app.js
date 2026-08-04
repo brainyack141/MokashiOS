@@ -3447,6 +3447,19 @@ async function submitSyncForm(form) {
   } catch (err) {
     btn.disabled = false;
     btn.textContent = 'Turn on sync';
+    /* The invite only appears once the server has actually asked for it, so
+       joining a household you already have stays a three-field job. */
+    if (err.needsInvite) {
+      const field = $('#invite-field');
+      if (field?.hidden) {
+        field.hidden = false;
+        $('#sync-invite')?.focus();
+        toast('Check the household name and passphrase match your other device exactly.');
+        return;
+      }
+      toast('That invite code was not accepted.');
+      return;
+    }
     toast(err.message || 'Could not reach that server.');
   }
 }
@@ -3679,6 +3692,29 @@ async function startEngine({ endpoint, key, token, invite }) {
 
 async function enableSync(endpoint, household, passphrase, invite) {
   const { key, token } = await MokashiCrypto.derive(household, passphrase);
+
+  /* Ask the server whether it knows this household before writing anything
+     down. Pairing that says "sync is on" and then quietly fails in the sidebar
+     is worse than pairing that refuses out loud. */
+  const headers = { 'content-type': 'application/json', authorization: 'Bearer ' + token };
+  if (invite) headers['x-invite'] = invite;
+
+  let probe;
+  try {
+    probe = await fetch(endpoint.replace(/\/$/, '') + '/pull', {
+      method: 'POST', headers, body: JSON.stringify({ since: 0 }),
+    });
+  } catch {
+    throw new Error('Could not reach that server. Check the address and your connection.');
+  }
+  if (probe.status === 403) {
+    const err = new Error('This server has not met that household before.');
+    err.needsInvite = true;
+    throw err;
+  }
+  if (probe.status === 401) throw new Error('That server turned down the passphrase. Check the address is a Mokashi sync server.');
+  if (!probe.ok) throw new Error(`That server answered with an error (${probe.status}).`);
+
   await metaSet('endpoint', endpoint);
   await metaSet('household', household);
   await metaSet('key', key);      /* non-extractable — the passphrase itself is never stored */
@@ -3738,10 +3774,10 @@ async function openSyncDialog() {
         <input id="sync-pass" name="passphrase" type="text" value="${esc(suggestion)}" autocomplete="off" required>
         <p class="sub">Write this down somewhere safe. It is the only way in, and nobody — not even the server — can recover it for you.</p>
       </div>
-      <div class="field">
-        <label for="sync-invite">Invite code <span class="opt">optional</span></label>
+      <div class="field" id="invite-field" hidden>
+        <label for="sync-invite">Invite code</label>
         <input id="sync-invite" name="invite" type="text" autocomplete="off" maxlength="200">
-        <p class="sub">Only needed the first time a household connects to a server, so strangers cannot fill it up. Adding another device? Leave this blank.</p>
+        <p class="sub">This server has not met that household before. Starting a new one needs the server's invite code; joining an existing one just needs its exact name and passphrase.</p>
       </div>
       <div class="dialog-actions">
         <button type="button" class="btn" data-act="close">Cancel</button>

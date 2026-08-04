@@ -175,9 +175,13 @@
         body: JSON.stringify(body),
       });
       if (!r.ok) {
-        /* 403 is the server saying it does not know this household. Worth
-           saying plainly — it is a setup problem, not a network blip. */
-        if (r.status === 403) throw new Error('This server is not accepting new households. Check the invite code.');
+        /* 403 is the server saying it does not know this household — a setup
+           problem, not a network blip, so it gets its own words. */
+        if (r.status === 403) {
+          const err = new Error('This server does not know this household.');
+          err.needsInvite = true;
+          throw err;
+        }
         throw new Error(`${path} failed (${r.status})`);
       }
       return await r.json();

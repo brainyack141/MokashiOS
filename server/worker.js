@@ -107,9 +107,10 @@ async function admit(request, env, space) {
 
   const offered = (request.headers.get('x-invite') || '').trim();
   if (!env.INVITE_CODE || !secretsMatch(offered, env.INVITE_CODE)) {
-    /* Deliberately the same answer whether the space is unknown or the invite
-       was wrong: neither tells a stranger which half they got right. */
-    return { ok: false, status: 403, error: 'this server is not accepting new households' };
+    /* One answer for every stranger, whether they mistyped a passphrase or are
+       fishing for a space that exists. It tells a household with a typo what to
+       go and check, and tells an attacker nothing they did not already know. */
+    return { ok: false, status: 403, error: 'this server does not know that household' };
   }
 
   await env.DB.prepare('INSERT OR IGNORE INTO spaces (space, created_at) VALUES (?1, ?2)')

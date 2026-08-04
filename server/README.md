@@ -29,6 +29,15 @@ the invite code, before it can read or write anything. Devices that already sync
 are already admitted, and a second device on the same passphrase lands in the
 same space — the code is only ever needed to start a new household.
 
+Worth being clear about which secret does what, because they are easy to
+conflate. **The passphrase is the only thing guarding your records**, and it
+always was: it derives the AES key and the bearer token, the server holds
+ciphertext it cannot read, and nobody without the passphrase can produce a token
+for your space. **The invite code guards nothing of yours** — it stops strangers
+creating their *own* households here and running up the bill. Losing the invite
+code costs you the ability to start a new household. Losing the passphrase costs
+you the records.
+
 ## Deploying
 
 Steps 1 and 2 need your Cloudflare login, so they're yours to run.
@@ -77,8 +86,13 @@ cd server && wrangler deploy --config wrangler.toml
 
 **6. Turn on sync in the app.** Bottom of the sidebar → *Turn on sync*. Paste the
 URL, pick a household name, keep the generated passphrase, and write it down.
-Put the invite code in the last field — only this first time. On every other
-device, enter the same three things and leave the invite blank.
+That is all three fields.
+
+The app asks for the invite code only when the server turns the pairing down,
+which happens on exactly two occasions: you are starting a household this server
+has never seen, or you mistyped the name or passphrase. Every other device you
+add later joins with the same three fields and never sees the invite at all —
+the same passphrase derives the same token, which is the same space.
 
 ## Checking it works
 
