@@ -218,13 +218,25 @@ ul, ol { list-style: none; }
 
 .side-foot {
   margin-top: auto;
-  padding: 14px 8px 4px;
+  padding: 10px 0 4px;
   border-top: 1px solid var(--line);
   color: var(--muted);
   font-size: 11.5px;
   line-height: 1.5;
 }
+.side-foot p { padding: 8px 8px 0; }
 .side-foot strong { color: var(--muted); font-weight: 600; }
+
+.foot-link {
+  display: flex; align-items: center; gap: 9px;
+  width: 100%; height: 30px; padding: 0 8px;
+  border-radius: var(--r-sm);
+  color: var(--muted); font-size: 12.5px; font-weight: 550;
+  transition: background var(--tint), color var(--tint);
+}
+.foot-link:hover { background: var(--sunken); color: var(--ink); }
+.foot-link .icon { width: 16px; height: 16px; }
+.foot-link kbd { margin-left: auto; }
 
 /* ---------- topbar ---------- */
 #topbar {
@@ -391,8 +403,8 @@ button.row:hover, a.row:hover { background: var(--raised); }
 }
 .daymark:first-child { padding-top: 0; }
 
-.mini-papers { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
-.mini-paper { text-align: left; }
+.mini-papers { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.mini-paper { text-align: left; min-width: 0; }
 .mini-paper .shot {
   width: 100%; aspect-ratio: 3/4; object-fit: cover;
   border: 1px solid var(--line); border-radius: var(--r-sm);
@@ -406,13 +418,29 @@ button.row:hover, a.row:hover { background: var(--raised); }
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 
-/* first run */
-.firstrun { max-width: 520px; }
-.firstrun .stack { border: 1px solid var(--line); border-radius: var(--r-md); overflow: hidden; margin-top: 18px; }
+/* ---------- first run ----------
+   The only screen a person meets knowing nothing. It says what the product
+   is, offers a worked example to click through, and only then asks for work. */
+.firstrun { max-width: 560px; }
+.firstrun .today-head { margin-bottom: 22px; }
+.firstrun h1 { font-size: 30px; line-height: 1.15; letter-spacing: -.028em; max-width: 17ch; }
+.firstrun .lede { font-size: 15.5px; }
+
+.firstrun-cta { display: flex; flex-wrap: wrap; gap: 8px; }
+.firstrun-note { margin-top: 12px; max-width: 50ch; font-size: 12.5px; color: var(--faint); line-height: 1.5; }
+
+.firstrun .sec-rule { margin-bottom: 0; }
+.firstrun .stack { border: 1px solid var(--line); border-radius: var(--r-md); overflow: hidden; }
 .firstrun .row { border-radius: 0; padding: 12px 14px; min-height: 58px; }
 .firstrun .row .icon { color: var(--muted); width: 19px; height: 19px; }
 .firstrun .sub { display: block; font-size: 12.5px; color: var(--faint); }
 .firstrun .row .kb { color: var(--faint); }
+
+.firstrun-foot {
+  margin-top: 20px; padding-top: 14px;
+  border-top: 1px solid var(--line);
+  font-size: 12.5px; color: var(--faint);
+}
 
 /* ============================================================
    Calendar
@@ -627,7 +655,37 @@ button.row:hover, a.row:hover { background: var(--raised); }
 .dialog .sub { color: var(--muted); font-size: 13.5px; margin-top: 3px; }
 .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 22px; }
 
+/* ---------- how it works ---------- */
+.dialog--wide { max-width: 540px; max-height: 84vh; overflow: auto; scrollbar-width: thin; }
+.dialog--wide .dialog-actions { justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+
+.help-views { margin-top: 20px; display: flex; flex-direction: column; gap: 2px; }
+.help-views li {
+  display: flex; align-items: flex-start; gap: 12px;
+  padding: 10px 10px 10px 0;
+}
+.help-views li + li { border-top: 1px solid var(--line); }
+.help-views .icon { width: 18px; height: 18px; margin-top: 1px; color: var(--muted); }
+.help-views strong { display: block; font-size: 13.5px; font-weight: 650; }
+.help-views span { font-size: 12.5px; color: var(--muted); line-height: 1.5; }
+
+.help-head {
+  font-size: 11.5px; font-weight: 650; color: var(--faint);
+  padding: 20px 0 8px;
+}
+.help-keys { display: flex; flex-direction: column; gap: 7px; }
+.help-keys .key { display: flex; align-items: center; gap: 12px; font-size: 12.5px; color: var(--muted); }
+.help-keys .keycaps { display: flex; gap: 3px; width: 108px; flex: none; }
+.help-keys kbd { margin-left: 0; }
+
+.help-note {
+  margin-top: 20px; padding-top: 14px;
+  border-top: 1px solid var(--line);
+  font-size: 12.5px; color: var(--faint); line-height: 1.55;
+}
+
 .field { margin-top: 16px; }
+.hint-line { margin-top: 8px; font-size: 12px; color: var(--faint); line-height: 1.5; }
 .field > label, .field > .lbl { display: block; font-size: 12.5px; font-weight: 600; color: var(--muted); margin-bottom: 6px; }
 .field .hint { font-weight: 500; color: var(--faint); }
 input[type=text], input[type=date], input[type=time], select {
@@ -754,6 +812,8 @@ input:focus, select:focus {
   .search-btn .lbl, .search-btn kbd { display: none; }
   .today { padding: 24px 20px 56px; }
   .today h1 { font-size: 34px; }
+  .firstrun h1 { font-size: 27px; }
+  .firstrun-cta .btn { flex: 1; }
   .page { padding: 22px 20px 56px; }
   .cal-wrap { grid-template-columns: minmax(0,1fr); height: auto; }
   .cal-main { padding: 14px; }

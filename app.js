@@ -74,6 +74,8 @@ const ICON = {
   folder: svg('<path d="M4 7.5A2.5 2.5 0 0 1 6.5 5h3L11.5 7.5h6A2.5 2.5 0 0 1 20 10v6.5a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 16.5Z"/>'),
   image: svg('<rect x="3.75" y="4.75" width="16.5" height="14.5" rx="3"/><circle cx="9" cy="10" r="1.6"/><path d="m5 17 4.4-4.2 3.1 2.9 2.6-2.4L20 17.6"/>'),
   arrow: svg('<path d="M5 12h13M13 6.5 18.5 12 13 17.5"/>'),
+  help: svg('<circle cx="12" cy="12" r="8.5"/><path d="M9.7 9.5a2.35 2.35 0 1 1 3.1 2.3c-.6.2-.95.72-.95 1.35v.45M12 16.5v.15"/>'),
+  spark: svg('<path d="m11.5 4.5 1.65 4.35L17.5 10.5l-4.35 1.65L11.5 16.5 9.85 12.15 5.5 10.5l4.35-1.65Z"/><path d="M17.8 15.2v3.2M16.2 16.8h3.2"/>'),
 };
 
 /* ================= storage ================= */
@@ -154,7 +156,7 @@ function renderSidebar() {
   const lists = CATS.map(c => {
     const n = openTodos().filter(td => td.category === c.id).length;
     const on = state.view === 'tasks' && state.catFilter === c.id;
-    return `<button class="nav-item sub" data-act="cat" data-cat="${c.id}" style="--c:${catColor(c.id)}" ${on ? 'aria-current="page"' : ''}>
+    return `<button class="nav-item sub" data-act="cat" data-cat="${c.id}" style="--c:${catColor(c.id)}" ${on ? 'aria-current="page"' : ''} title="Show only ${c.label} tasks">
       <i class="swatch"></i><span>${c.label}</span>${n ? `<span class="count num">${n}</span>` : ''}
     </button>`;
   }).join('');
@@ -182,11 +184,12 @@ function renderSidebar() {
     ${item('tasks', ICON.tasks, 'Tasks', counts.tasks)}
     ${item('papers', ICON.papers, 'Papers', counts.papers)}
 
-    <p class="nav-label">Lists</p>
+    <p class="nav-label">Task lists</p>
     ${lists}
 
     <div class="side-foot">
-      ${storage}<br>Kept on this device only.
+      <button class="foot-link" data-act="help">${ICON.help}<span>How it works</span><kbd>?</kbd></button>
+      <p>${storage}<br>Kept on this device only.</p>
     </div>`;
 }
 
@@ -254,16 +257,21 @@ function renderToday() {
   const t = todayStr();
   const isFresh = !state.events.length && !state.todos.length && !state.papers.length;
 
-  const head = `
-    <header class="today-head">
-      <p class="today-day">${fmtDayName(t)}</p>
-      <h1>${fmtDM(t)}</h1>
-      <p class="lede">${isFresh ? 'Nothing in here yet. Put the first thing in and it stays on this device.' : ledeFor(t)}</p>
-    </header>`;
-
   if (isFresh) {
     return `<div class="today firstrun">
-      ${head}
+      <header class="today-head">
+        <p class="today-day">${fmtDayName(t)}, ${fmtDM(t)}</p>
+        <h1>This is where the household paperwork lives.</h1>
+        <p class="lede">Appointments, deadlines, things to do and the letters that arrive — in one place instead of on the fridge, in an inbox and in a drawer.</p>
+      </header>
+
+      <div class="firstrun-cta">
+        <button class="btn btn--primary btn--lg" data-act="demo-load">${ICON.spark}Fill it with an example week</button>
+        <button class="btn btn--lg" data-act="help">${ICON.help}How it works</button>
+      </div>
+      <p class="firstrun-note">The example is a made-up household you can click through and then remove in one go. Nothing you add is touched by it.</p>
+
+      <p class="sec sec-rule" style="margin-top:30px">Or put the first real thing in</p>
       <ul class="stack">
         <li><button class="row" data-act="new-event" data-type="appointment"><span class="lead" style="width:auto">${ICON.calendar}</span>
           <span class="body"><span class="title">Put an appointment in the calendar</span><span class="sub">The dentist, a birthday, the car service</span></span></button></li>
@@ -272,8 +280,17 @@ function renderToday() {
         <li><button class="row" data-act="papers-add"><span class="lead" style="width:auto">${ICON.papers}</span>
           <span class="body"><span class="title">Photograph a letter or a bill</span><span class="sub">Filed into folders, readable full-screen later</span></span></button></li>
       </ul>
+
+      <p class="firstrun-foot">Everything stays on this device. No account, nothing uploaded.</p>
     </div>`;
   }
+
+  const head = `
+    <header class="today-head">
+      <p class="today-day">${fmtDayName(t)}</p>
+      <h1>${fmtDM(t)}</h1>
+      <p class="lede">${ledeFor(t)}</p>
+    </header>`;
 
   const todays = eventsOn(t);
   let upcoming = '';
@@ -370,7 +387,7 @@ function renderCalendar() {
       <p class="sub">${cap(relative)}${selEvs.length ? ` · ${selEvs.length} ${selEvs.length === 1 ? 'entry' : 'entries'}` : ''}</p>
       ${selEvs.length
         ? `<ul class="stack">${selEvs.map(e => eventRow(e)).join('')}</ul>`
-        : '<p class="empty">Nothing on this day.</p>'}
+        : '<p class="empty">Nothing on this day. Pick any square in the month to look at another one.</p>'}
       <button class="btn ${selEvs.length ? '' : 'btn--primary'}" data-act="new-event" data-type="appointment" data-date="${sel}">${ICON.plus}Add to this day</button>
     </aside>
   </div>`;
@@ -410,9 +427,9 @@ function renderTasks() {
     </div>`;
 
   const emptyCopy = state.taskTab === 'done'
-    ? 'Nothing ticked off yet.'
+    ? 'Nothing ticked off yet. Tasks you finish move here rather than disappearing.'
     : f === 'all'
-      ? 'The list is clear.'
+      ? 'The list is clear. Type in the box above, pick a coloured list, and press Enter.'
       : `Nothing under ${catLabel(f)} right now.`;
 
   const doneCount = state.todos.filter(td => td.done).length;
@@ -557,6 +574,7 @@ function openEventDialog(date, type) {
           <label><input type="radio" name="type" value="appointment" ${type !== 'deadline' ? 'checked' : ''}><span>Appointment</span></label>
           <label><input type="radio" name="type" value="deadline" ${type === 'deadline' ? 'checked' : ''}><span>Deadline</span></label>
         </div>
+        <p class="hint-line">An appointment is somewhere you turn up. A deadline is something that has to be done by a date — it shows in red and Today counts it down for you.</p>
       </div>
       <div class="field two-up">
         <div><label for="ev-date">Day</label><input id="ev-date" type="date" name="date" value="${date}"></div>
@@ -703,7 +721,7 @@ function openPaperDialog(file) {
         <input type="text" name="newfolder" placeholder="Name the folder" aria-label="New folder name" autocomplete="off">
       </div>
       <div class="dialog-actions">
-        <button type="button" class="btn" data-act="skip-paper">Skip</button>
+        <button type="button" class="btn" data-act="skip-paper">${queued ? 'Skip this one' : 'Don’t file it'}</button>
         <button type="submit" class="btn btn--primary">Save paper</button>
       </div>
     </form>
@@ -777,16 +795,197 @@ async function deletePaper(id) {
   toast(`Deleted “${p.name}”`, async () => { await dbPut('papers', p); state.papers.push(p); render(); });
 }
 
+/* ================= the example household =================
+   A worked week of a real-looking household, so the product can be read
+   before anything of your own is in it. Every record carries `demo: true`,
+   and that flag is the only thing "Remove the example" looks at — your own
+   entries can never be caught by it. */
+
+const hasExamples = () =>
+  state.events.some(e => e.demo) || state.todos.some(t => t.demo) || state.papers.some(p => p.demo);
+
+/* a letter drawn on a canvas, so the sample papers need no binary assets */
+function examplePage(sender, heading, amount) {
+  const c = document.createElement('canvas');
+  c.width = 620; c.height = 830;
+  const g = c.getContext('2d');
+
+  g.fillStyle = '#FFFFFF'; g.fillRect(0, 0, c.width, c.height);
+  g.fillStyle = '#1B1D19'; g.fillRect(0, 0, c.width, 12);
+
+  g.fillStyle = '#1B1D19';
+  g.font = '600 27px ui-sans-serif, system-ui, sans-serif';
+  g.fillText(sender, 54, 96);
+  g.fillStyle = '#6B6F65';
+  g.font = '17px ui-sans-serif, system-ui, sans-serif';
+  g.fillText(heading, 54, 128);
+
+  g.fillStyle = '#E8E8E0';
+  g.fillRect(54, 162, c.width - 108, 1);
+
+  /* body copy, suggested rather than written */
+  let y = 208;
+  for (let i = 0; i < 14; i++) {
+    const w = (c.width - 108) * (0.55 + ((i * 37) % 45) / 100);
+    g.fillStyle = i === 6 ? '#D6D6CC' : '#EDEDE6';
+    g.fillRect(54, y, w, 9);
+    y += i === 5 || i === 10 ? 34 : 21;
+  }
+
+  if (amount) {
+    g.fillStyle = '#F4F4EE';
+    g.fillRect(54, 596, c.width - 108, 92);
+    g.fillStyle = '#6B6F65';
+    g.font = '600 15px ui-sans-serif, system-ui, sans-serif';
+    g.fillText('Amount due', 78, 632);
+    g.fillStyle = '#1B1D19';
+    g.font = '700 32px ui-monospace, SFMono-Regular, Menlo, monospace';
+    g.fillText(amount, 78, 668);
+  }
+
+  return new Promise(res => c.toBlob(res, 'image/jpeg', 0.86));
+}
+
+const EXAMPLE_EVENTS = [
+  { title: 'School parent evening', in: 0, time: '18:00', type: 'appointment' },
+  { title: 'Dentist — Ana', in: 1, time: '09:30', type: 'appointment' },
+  { title: 'Car service', in: 3, time: '08:00', type: 'appointment' },
+  { title: 'Power bill', in: 5, time: null, type: 'deadline' },
+  { title: 'Coffee with Priya', in: 6, time: '10:30', type: 'appointment' },
+  { title: "Mum's birthday", in: 9, time: null, type: 'appointment' },
+  { title: 'Car registration', in: 16, time: null, type: 'deadline' },
+];
+
+const EXAMPLE_TASKS = [
+  ['Pick up the prescription', 'health', false],
+  ['Book Sam a check-up', 'health', false],
+  ['Milk, bread, coffee', 'shopping', false],
+  ['Replace the smoke alarm battery', 'household', false],
+  ['Ring the plumber about the leak', 'household', false],
+  ['Send last week’s timesheet', 'work', false],
+  ['File the GST return', 'company', false],
+  ['Cancel the old gym membership', 'household', true],
+];
+
+const EXAMPLE_PAPERS = [
+  { name: 'Power bill — this month', folder: 'Bills', sender: 'Meridian Energy', heading: 'Statement of account', amount: '$184.20' },
+  { name: 'Car insurance certificate', folder: 'Insurance', sender: 'AA Insurance', heading: 'Certificate of cover', amount: null },
+  { name: 'Rates notice', folder: '', sender: 'City Council', heading: 'Quarterly rates instalment', amount: '$612.75' },
+];
+
+async function loadExamples() {
+  if (hasExamples()) return;
+  closeOverlay();
+  const t = todayStr();
+
+  for (const e of EXAMPLE_EVENTS) {
+    const ev = { id: uid(), title: e.title, date: addDays(t, e.in), time: e.time, type: e.type, demo: true };
+    await dbPut('events', ev);
+    state.events.push(ev);
+  }
+
+  /* createdAt staggered so "recently filed" and task order read naturally */
+  let stamp = Date.now();
+  for (const [text, category, done] of EXAMPLE_TASKS) {
+    const td = { id: uid(), text, category, done, createdAt: stamp--, demo: true };
+    await dbPut('todos', td);
+    state.todos.push(td);
+  }
+
+  for (const p of EXAMPLE_PAPERS) {
+    const blob = await examplePage(p.sender, p.heading, p.amount);
+    if (!blob) continue;
+    const file = new File([blob], `${p.name}.jpg`, { type: 'image/jpeg' });
+    const rec = {
+      id: uid(), name: p.name, folder: p.folder, type: 'image/jpeg',
+      blob: file, thumb: await makeThumb(file), createdAt: stamp--, demo: true,
+    };
+    await dbPut('papers', rec);
+    state.papers.push(rec);
+  }
+
+  go('today');
+  toast('Example household loaded — remove it whenever you like', () => clearExamples(true));
+}
+
+async function clearExamples(silent) {
+  closeOverlay();
+  const events = state.events.filter(e => e.demo);
+  const todos = state.todos.filter(t => t.demo);
+  const papers = state.papers.filter(p => p.demo);
+
+  for (const e of events) await dbDel('events', e.id);
+  for (const t of todos) await dbDel('todos', t.id);
+  for (const p of papers) await dbDel('papers', p.id);
+
+  state.events = state.events.filter(e => !e.demo);
+  state.todos = state.todos.filter(t => !t.demo);
+  state.papers = state.papers.filter(p => !p.demo);
+  render();
+
+  if (!silent) toast('Example removed — anything of your own was left alone', async () => {
+    for (const e of events) await dbPut('events', e);
+    for (const t of todos) await dbPut('todos', t);
+    for (const p of papers) await dbPut('papers', p);
+    state.events.push(...events); state.todos.push(...todos); state.papers.push(...papers);
+    render();
+  });
+}
+
+/* ================= how it works ================= */
+const VIEW_NOTES = [
+  ['today', 'Today', 'What is on today, what is due next, what is still open. Start here.'],
+  ['calendar', 'Calendar', 'Appointments and deadlines by month. Deadlines are red — red never means anything else.'],
+  ['tasks', 'Tasks', 'Type it, pick a list, press Enter. Everything you remove can be undone.'],
+  ['papers', 'Papers', 'Photograph a letter or drag one in. It is filed into a folder and readable full-screen.'],
+];
+
+const KEYS = [
+  ['⌘K', 'Search everything, or run an action'],
+  ['T C K P', 'Jump to Today, Calendar, Tasks, Papers'],
+  ['N', 'New calendar entry'],
+  ['?', 'This sheet'],
+  ['Esc', 'Close whatever is open'],
+];
+
+function openHelp() {
+  const views = VIEW_NOTES.map(([icon, name, note]) => `
+    <li>${ICON[icon]}<span><strong>${name}</strong>${note}</span></li>`).join('');
+  const keys = KEYS.map(([k, what]) => `
+    <div class="key"><span class="keycaps">${k.split(' ').map(x => `<kbd>${x}</kbd>`).join('')}</span><span>${what}</span></div>`).join('');
+
+  openScrim(`<div class="dialog dialog--wide" role="dialog" aria-modal="true" aria-label="How Mokashi works">
+    <h2>How Mokashi works</h2>
+    <p class="sub">A records office for one household — the appointments, deadlines, tasks and paperwork that would otherwise live on the fridge.</p>
+
+    <ul class="help-views">${views}</ul>
+
+    <p class="help-head">Keyboard</p>
+    <div class="help-keys">${keys}</div>
+
+    <p class="help-note">Everything is kept on this device, in this browser. There is no account and nothing is uploaded, which is also why it does not follow you to another device. Clearing the browser's site data clears Mokashi.</p>
+
+    <div class="dialog-actions">
+      <button class="btn" data-act="${hasExamples() ? 'demo-clear' : 'demo-load'}">${hasExamples() ? 'Remove the example' : `${ICON.spark}Load an example household`}</button>
+      <button class="btn btn--primary" data-act="close">Got it</button>
+    </div>
+  </div>`);
+}
+
 /* ================= command palette ================= */
-const ACTIONS = [
-  { label: 'New appointment', icon: 'calendar', run: () => openEventDialog(state.selDate, 'appointment') },
+const actionList = () => [
+  { label: 'New appointment', icon: 'calendar', key: 'N', run: () => openEventDialog(state.selDate, 'appointment') },
   { label: 'New deadline', icon: 'due', run: () => openEventDialog(state.selDate, 'deadline') },
   { label: 'New task', icon: 'tasks', run: () => { go('tasks'); state.taskTab = 'open'; state.focusComposer = true; render(); } },
   { label: 'Add papers', icon: 'upload', run: () => $('#paper-file').click() },
-  { label: 'Go to Today', icon: 'today', run: () => go('today') },
-  { label: 'Go to Calendar', icon: 'calendar', run: () => go('calendar') },
-  { label: 'Go to Tasks', icon: 'tasks', run: () => go('tasks') },
-  { label: 'Go to Papers', icon: 'papers', run: () => go('papers') },
+  { label: 'Go to Today', icon: 'today', key: 'T', run: () => go('today') },
+  { label: 'Go to Calendar', icon: 'calendar', key: 'C', run: () => go('calendar') },
+  { label: 'Go to Tasks', icon: 'tasks', key: 'K', run: () => go('tasks') },
+  { label: 'Go to Papers', icon: 'papers', key: 'P', run: () => go('papers') },
+  { label: 'How it works & keyboard shortcuts', icon: 'help', key: '?', run: openHelp },
+  hasExamples()
+    ? { label: 'Remove the example household', icon: 'trash', run: () => clearExamples() }
+    : { label: 'Load an example household', icon: 'spark', run: () => loadExamples() },
 ];
 
 let paletteResults = [], paletteIndex = 0;
@@ -794,8 +993,8 @@ let paletteResults = [], paletteIndex = 0;
 function paletteMatches(q) {
   const s = q.trim().toLowerCase();
   const out = [];
-  const acts = ACTIONS.filter(a => !s || a.label.toLowerCase().includes(s)).slice(0, s ? 4 : 8);
-  acts.forEach(a => out.push({ group: 'Actions', icon: ICON[a.icon], title: a.label, run: a.run }));
+  const acts = actionList().filter(a => !s || a.label.toLowerCase().includes(s)).slice(0, s ? 5 : 10);
+  acts.forEach(a => out.push({ group: 'Actions', icon: ICON[a.icon], title: a.label, trail: a.key, run: a.run }));
   if (s) {
     state.events.filter(e => e.title.toLowerCase().includes(s)).slice(0, 5).forEach(e => out.push({
       group: 'Calendar', icon: e.type === 'deadline' ? ICON.due : ICON.calendar, title: e.title,
@@ -879,6 +1078,9 @@ document.addEventListener('click', e => {
     case 'close': dismissOverlay(); break;
     case 'palette': openPalette(); break;
     case 'palette-run': paletteRun(Number(el.dataset.i)); break;
+    case 'help': closeOverlay(); openHelp(); break;
+    case 'demo-load': loadExamples(); break;
+    case 'demo-clear': clearExamples(); break;
     case 'new-menu':
       openMenu(el, [
         { act: 'new-event', type: 'appointment', icon: ICON.calendar, label: 'Appointment' },
@@ -1001,6 +1203,7 @@ document.addEventListener('keydown', e => {
   }
   if (e.target.id === 'composer' && e.key === 'Enter') { e.preventDefault(); addTask(e.target.value); return; }
   if (!typing && !overlayOpen()) {
+    if (e.key === '?') { e.preventDefault(); openHelp(); return; }
     const jump = { t: 'today', c: 'calendar', k: 'tasks', p: 'papers' }[e.key.toLowerCase()];
     if (jump) { go(jump); return; }
     if (e.key.toLowerCase() === 'n') { e.preventDefault(); openEventDialog(state.selDate, 'appointment'); }
