@@ -22,6 +22,13 @@ SHA-256 of the caller's bearer token, which the browser derives from the
 household passphrase. Getting the passphrase wrong doesn't produce an error; it
 produces a different, empty space.
 
+A space id being self-issued is the whole trick, and it used to be the whole
+problem: anyone who found this URL could invent a token, get a space, and fill
+the database at our expense. So a space now has to be **admitted** once, with
+the invite code, before it can read or write anything. Devices that already sync
+are already admitted, and a second device on the same passphrase lands in the
+same space — the code is only ever needed to start a new household.
+
 ## Deploying
 
 Steps 1 and 2 need your Cloudflare login, so they're yours to run.
@@ -43,17 +50,35 @@ cd server && wrangler d1 create mokashi && wrangler r2 bucket create mokashi-pap
 `d1 create` prints a `database_id`. Paste it into `wrangler.toml`, replacing
 `PASTE_DATABASE_ID_HERE`.
 
-**4. Create the table and deploy.**
+**4. Create the tables.**
 
 ```bash
-cd server && wrangler d1 execute mokashi --remote --file=schema.sql && wrangler deploy
+cd server && wrangler d1 execute mokashi --remote --config wrangler.toml --file=schema.sql
+```
+
+Safe to re-run: every statement is `IF NOT EXISTS` or `INSERT OR IGNORE`, and it
+grandfathers any household already syncing so an upgrade locks nobody out.
+
+**5. Set the invite code, then deploy.**
+
+```bash
+cd server && wrangler secret put INVITE_CODE --config wrangler.toml
+```
+
+It prompts for the value — pick something long and paste it in. Without this set
+the server refuses to create *any* new household, which is the safe direction to
+fail but means a fresh install can never pair.
+
+```bash
+cd server && wrangler deploy --config wrangler.toml
 ```
 
 `deploy` prints a URL like `https://mokashi-sync.emailsio.workers.dev`.
 
-**5. Turn on sync in the app.** Bottom of the sidebar → *Turn on sync*. Paste the
-URL, pick a household name, keep the generated passphrase, and write it down. On
-every other device, enter the same three things.
+**6. Turn on sync in the app.** Bottom of the sidebar → *Turn on sync*. Paste the
+URL, pick a household name, keep the generated passphrase, and write it down.
+Put the invite code in the last field — only this first time. On every other
+device, enter the same three things and leave the invite blank.
 
 ## Checking it works
 
@@ -84,10 +109,16 @@ that.
 
 - **The passphrase is unrecoverable.** No reset, by design — the server has
   nothing to reset it with. Write it down somewhere physical.
-- **There is no rate limiting.** A weak passphrase could in principle be guessed
-  by hammering `/pull`. The generated six-word phrase is far beyond that, but if
-  someone types their own, it matters. Cloudflare's WAF can add a rate limit
-  rule on the free plan if you want the belt as well as the braces.
+- **There is still no rate limiting.** Unknown spaces are now turned away at the
+  door, but turning them away still costs a request and one indexed lookup. A
+  Cloudflare WAF rate-limit rule on `mokashi-sync.*` — free plan, dashboard →
+  Security → WAF → Rate limiting rules — is the missing belt to this brace.
+  Something like 60 requests per minute per IP is far above what a household
+  syncing every few minutes will ever hit.
 - **Deletes are tombstones**, not removals — a deleted record keeps its id and
-  timestamp forever so other devices learn about the deletion. The payload and
-  the file are dropped, so nothing meaningful is retained.
+  timestamp forever so other devices learn about the deletion. The payload is
+  dropped and the file is now deleted from R2 as the tombstone syncs, so nothing
+  meaningful is retained.
+- **The limits are per household**: 500 records a push, 8 MB a push, 256 KB a
+  record, 25 MB a file, 50,000 records and 256 MB of ciphertext in total. All of
+  them are far above ordinary use and far below a hosting bill.

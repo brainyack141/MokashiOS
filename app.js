@@ -375,6 +375,11 @@ const state = {
   syncDetail: null,
 };
 
+/* The picture formats a phone camera or a scanner actually produces. Anything
+   outside this list is offered as a download rather than rendered, because a
+   blob: URL borrows this origin and a file is not always what it claims. */
+const SAFE_IMAGE = /^image\/(png|jpeg|jpg|gif|webp|avif|heic|heif|bmp)$/i;
+
 /* object URLs: one pool per lifetime so an open overlay never has its src revoked */
 let urlsView = [], urlsOverlay = [];
 const urlFor = (blob, pool) => { const u = URL.createObjectURL(blob); pool.push(u); return u; };
@@ -2632,9 +2637,18 @@ function queueFiles(files) {
 function openViewer(id) {
   const p = state.papers.find(x => x.id === id);
   if (!p) return;
-  const body = p.type.startsWith('image/')
+  /* A blob: URL runs in this origin, so an HTML file dressed up as a scan would
+     get to read every record in the database. The viewer only ever renders the
+     two things it was built for, and the iframe is sandboxed even then. */
+  const body = SAFE_IMAGE.test(p.type)
     ? `<img src="${urlFor(p.blob, urlsOverlay)}" alt="${esc(p.name)}">`
-    : `<iframe src="${urlFor(p.blob, urlsOverlay)}" title="${esc(p.name)}"></iframe>`;
+    : p.type === 'application/pdf'
+      ? `<iframe src="${urlFor(p.blob, urlsOverlay)}" title="${esc(p.name)}" sandbox></iframe>`
+      : `<div class="viewer-plain">
+          <p>This file cannot be shown here.</p>
+          <p class="sub">${esc(p.name)} was filed as ${esc(p.type || 'an unknown type')}. Download it to open it in the right app.</p>
+          <a class="btn" href="${urlFor(p.blob, urlsOverlay)}" download="${esc(p.name)}">Download</a>
+        </div>`;
   openScrim(`<div class="viewer" role="dialog" aria-modal="true">
     <div class="viewer-bar">
       <span class="nm">${esc(p.name)}</span>
@@ -3419,13 +3433,14 @@ async function submitSyncForm(form) {
   const endpoint = String(f.get('endpoint') || '').trim();
   const household = String(f.get('household') || '').trim();
   const passphrase = String(f.get('passphrase') || '').trim();
+  const invite = String(f.get('invite') || '').trim();
   if (!endpoint || !household || !passphrase) return;
 
   const btn = form.querySelector('button[type=submit]');
   btn.disabled = true;
   btn.textContent = 'Setting up…';
   try {
-    await enableSync(endpoint, household, passphrase);
+    await enableSync(endpoint, household, passphrase, invite);
     closeOverlay();
     render();
     toast('Sync is on. Use the same passphrase on your other devices.');
@@ -3655,26 +3670,29 @@ function onSyncStatus(status, detail) {
   renderSidebar();
 }
 
-async function startEngine({ endpoint, key, token }) {
+async function startEngine({ endpoint, key, token, invite }) {
   sync = new MokashiSyncEngine({
-    endpoint, key, token, stores: STORES, db: syncDb, onStatus: onSyncStatus,
+    endpoint, key, token, invite, stores: STORES, db: syncDb, onStatus: onSyncStatus,
   });
   sync.run();
 }
 
-async function enableSync(endpoint, household, passphrase) {
+async function enableSync(endpoint, household, passphrase, invite) {
   const { key, token } = await MokashiCrypto.derive(household, passphrase);
   await metaSet('endpoint', endpoint);
   await metaSet('household', household);
   await metaSet('key', key);      /* non-extractable — the passphrase itself is never stored */
   await metaSet('token', token);
-  await startEngine({ endpoint, key, token });
+  /* Kept so a device that reconnects to a server it was already admitted to
+     does not have to be handed the code a second time. */
+  if (invite) await metaSet('invite', invite);
+  await startEngine({ endpoint, key, token, invite });
 }
 
 async function disableSync() {
   clearTimeout(sync?.timer);
   sync = null;
-  for (const k of ['endpoint', 'household', 'key', 'token', 'pushedAt', 'pulledAt']) await metaDel(k);
+  for (const k of ['endpoint', 'household', 'key', 'token', 'invite', 'pushedAt', 'pulledAt']) await metaDel(k);
   state.syncStatus = 'off';
   closeOverlay();
   render();
@@ -3719,6 +3737,11 @@ async function openSyncDialog() {
         <label for="sync-pass">Passphrase</label>
         <input id="sync-pass" name="passphrase" type="text" value="${esc(suggestion)}" autocomplete="off" required>
         <p class="sub">Write this down somewhere safe. It is the only way in, and nobody — not even the server — can recover it for you.</p>
+      </div>
+      <div class="field">
+        <label for="sync-invite">Invite code <span class="opt">optional</span></label>
+        <input id="sync-invite" name="invite" type="text" autocomplete="off" maxlength="200">
+        <p class="sub">Only needed the first time a household connects to a server, so strangers cannot fill it up. Adding another device? Leave this blank.</p>
       </div>
       <div class="dialog-actions">
         <button type="button" class="btn" data-act="close">Cancel</button>
@@ -3770,7 +3793,8 @@ async function reloadState() {
     const key = await metaGet('key');
     const token = await metaGet('token');
     const endpoint = await metaGet('endpoint');
-    if (key && token && endpoint) await startEngine({ endpoint, key, token });
+    const invite = await metaGet('invite');
+    if (key && token && endpoint) await startEngine({ endpoint, key, token, invite });
   } catch (err) {
     console.warn('[sync] could not resume', err);
   }

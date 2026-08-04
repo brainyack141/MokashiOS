@@ -144,10 +144,14 @@
   const FILE_FIELDS = ['blob', 'thumb'];
 
   class SyncEngine {
-    constructor({ endpoint, key, token, stores, db, onStatus }) {
+    constructor({ endpoint, key, token, invite, stores, db, onStatus }) {
       this.endpoint = endpoint.replace(/\/$/, '');
       this.key = key;
       this.token = token;
+      /* Only ever needed the first time a household meets a server — it proves
+         we were invited, not that we are who we say we are. The token already
+         does that. */
+      this.invite = invite || '';
       this.stores = stores;
       this.db = db;
       this.onStatus = onStatus || (() => {});
@@ -158,13 +162,24 @@
 
     status(state, detail) { this.onStatus(state, detail); }
 
+    headers(extra) {
+      const h = { authorization: 'Bearer ' + this.token, ...extra };
+      if (this.invite) h['x-invite'] = this.invite;
+      return h;
+    }
+
     async api(path, body) {
       const r = await fetch(this.endpoint + path, {
         method: 'POST',
-        headers: { 'content-type': 'application/json', authorization: 'Bearer ' + this.token },
+        headers: this.headers({ 'content-type': 'application/json' }),
         body: JSON.stringify(body),
       });
-      if (!r.ok) throw new Error(`${path} failed (${r.status})`);
+      if (!r.ok) {
+        /* 403 is the server saying it does not know this household. Worth
+           saying plainly — it is a setup problem, not a network blip. */
+        if (r.status === 403) throw new Error('This server is not accepting new households. Check the invite code.');
+        throw new Error(`${path} failed (${r.status})`);
+      }
       return await r.json();
     }
 
@@ -173,14 +188,24 @@
       const { iv, ct } = await encryptBytes(this.key, bytes);
       const r = await fetch(`${this.endpoint}/blob/${encodeURIComponent(name)}`, {
         method: 'PUT',
-        headers: {
-          authorization: 'Bearer ' + this.token,
-          'x-iv': iv,
-          'x-type': blob.type || 'application/octet-stream',
-        },
+        headers: this.headers({ 'x-iv': iv, 'x-type': blob.type || 'application/octet-stream' }),
         body: ct,
       });
       if (!r.ok) throw new Error(`upload failed (${r.status})`);
+    }
+
+    /* Best effort by design: a tombstone that syncs is what makes the record
+       gone everywhere, and we would rather leave a stray file behind than fail
+       the whole push over one that was already deleted. */
+    async deleteFile(name) {
+      try {
+        await fetch(`${this.endpoint}/blob/${encodeURIComponent(name)}`, {
+          method: 'DELETE',
+          headers: this.headers(),
+        });
+      } catch (err) {
+        console.warn('[sync] could not delete', name, err);
+      }
     }
 
     async getFile(name) {
@@ -234,7 +259,11 @@
           if (!(rec.updatedAt > since)) continue;
 
           const body = { ...rec };
-          if (!rec.deleted) {
+          if (rec.deleted) {
+            /* The tombstone says the paper is gone; without this its scan would
+               sit in the bucket forever, still encrypted but still there. */
+            for (const field of FILE_FIELDS) await this.deleteFile(`${rec.id}.${field}`);
+          } else {
             for (const field of FILE_FIELDS) {
               if (rec[field] instanceof Blob) {
                 await this.putFile(`${rec.id}.${field}`, rec[field]);

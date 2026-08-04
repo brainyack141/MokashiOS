@@ -1,0 +1,16 @@
+# Vercel deploys the whole directory unless told otherwise, and it does not read
+# .assetsignore — that file is Cloudflare's. Without this list, /server/worker.js
+# and /server/wrangler.toml are served to anyone who asks: the sync source, the
+# D1 database id, the R2 bucket name. Keep the two lists in step.
+.git
+.claude
+.wrangler
+.vercel
+node_modules
+server
+.assetsignore
+.vercelignore
+.gitignore
+README.md
+wrangler.jsonc
+.DS_Store

@@ -1,10 +1,18 @@
 # wrangler.jsonc publishes `assets.directory: "."`, which means everything here
 # is served publicly. Without this file that includes .git — the full history,
 # publicly downloadable. Keep these exclusions.
+# `_headers` is deliberately absent: Workers reads it as config rather than
+# serving it, and ignoring it would throw the headers away.
 .git
 .vercel
 .claude
+.wrangler
 node_modules
 server
 .assetsignore
+.vercelignore
 .gitignore
+README.md
+wrangler.jsonc
+vercel.json
+.DS_Store

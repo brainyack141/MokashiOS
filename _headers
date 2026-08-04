@@ -1,0 +1,19 @@
+# Cloudflare Workers static assets reads this file as config and never serves it.
+# The meta tags in index.html only cover the HTML; these headers cover every
+# asset — the icon, the manifest, app.js — and reach crawlers that fetch a file
+# without ever parsing the page.
+#
+# The CSP matters more here than on most sites: every record is decrypted into
+# this one origin, so a single injected script would see the lot. Nothing is
+# loaded from anywhere else, so the policy can say so flatly. connect-src is the
+# one line to revisit — widen it if the sync server ever moves off workers.dev.
+
+/*
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; font-src 'self'; connect-src 'self' https://*.workers.dev; frame-src blob:; media-src 'none'; object-src 'none'; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
+  X-Robots-Tag: noindex, nofollow, noarchive, nosnippet, noimageindex, notranslate
+  Referrer-Policy: no-referrer
+  X-Frame-Options: DENY
+  X-Content-Type-Options: nosniff
+  Cross-Origin-Opener-Policy: same-origin
+  Permissions-Policy: geolocation=(), microphone=(), camera=(), payment=(), usb=(), interest-cohort=()
+  Strict-Transport-Security: max-age=63072000; includeSubDomains; preload
