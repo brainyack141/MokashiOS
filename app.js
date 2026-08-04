@@ -124,6 +124,7 @@ const state = {
   paperView: prefs.paperView === 'list' ? 'list' : 'grid',
   paperFolder: 'all',
   fileQueue: [],
+  pendingFile: null,
 };
 
 /* object URLs: one pool per lifetime so an open overlay never has its src revoked */
@@ -509,6 +510,14 @@ const overlayRoot = () => $('#overlay-root');
 const closeOverlay = () => { overlayRoot().innerHTML = ''; revoke(urlsOverlay); state.pendingFile = null; };
 const overlayOpen = () => overlayRoot().childElementCount > 0;
 
+/* backing out of an overlay drops anything still queued behind it, and says so */
+function dismissOverlay() {
+  const dropped = state.fileQueue.length;
+  state.fileQueue = [];
+  closeOverlay();
+  if (dropped) toast(`${plural(dropped, 'paper', 'papers')} left unfiled`);
+}
+
 function openScrim(html) {
   overlayRoot().innerHTML = `<div class="scrim" data-act="scrim">${html}</div>`;
 }
@@ -534,7 +543,7 @@ function confirmDialog({ title, sub, danger, act, id }) {
 
 /* ---- event dialog ---- */
 function openEventDialog(date, type) {
-  openScrim(`<div class="dialog" role="dialog" aria-modal="true">
+  openScrim(`<div class="dialog" role="dialog" aria-modal="true" aria-label="New entry">
     <h2>New entry</h2>
     <p class="sub">It shows on the calendar and on Today.</p>
     <form id="event-form">
@@ -588,7 +597,7 @@ function openEventDetails(id) {
   const when = ev.type === 'deadline'
     ? `Due ${fmtFull(ev.date)}${ev.time ? ' · ' + fmtTime(ev.time) : ''}`
     : `${fmtFull(ev.date)}${ev.time ? ' · ' + fmtTime(ev.time) : ' · all day'}`;
-  openScrim(`<div class="dialog" role="dialog" aria-modal="true">
+  openScrim(`<div class="dialog" role="dialog" aria-modal="true" aria-label="${esc(ev.title)}">
     <h2>${esc(ev.title)}</h2>
     <p class="sub">${when} — ${relDay(ev.date)}</p>
     <div class="dialog-actions">
@@ -673,7 +682,7 @@ function openPaperDialog(file) {
     : `<div style="height:110px;display:grid;place-items:center;border:1px solid var(--line);border-radius:var(--r-sm);margin-top:14px;color:var(--faint)">${ICON.papers}</div>`;
   const queued = state.fileQueue.length;
 
-  openScrim(`<div class="dialog" role="dialog" aria-modal="true">
+  openScrim(`<div class="dialog" role="dialog" aria-modal="true" aria-label="File this paper">
     <h2>File this paper</h2>
     <p class="sub">${esc(file.name)} · ${bytes(file.size)}${queued ? ` · ${queued} more waiting` : ''}</p>
     ${preview}
@@ -691,7 +700,7 @@ function openPaperDialog(file) {
         </select>
       </div>
       <div class="field" id="new-folder-wrap" hidden>
-        <input type="text" name="newfolder" placeholder="Name the folder" autocomplete="off">
+        <input type="text" name="newfolder" placeholder="Name the folder" aria-label="New folder name" autocomplete="off">
       </div>
       <div class="dialog-actions">
         <button type="button" class="btn" data-act="skip-paper">Skip</button>
@@ -745,7 +754,7 @@ function openViewer(id) {
   const body = p.type.startsWith('image/')
     ? `<img src="${urlFor(p.blob, urlsOverlay)}" alt="${esc(p.name)}">`
     : `<iframe src="${urlFor(p.blob, urlsOverlay)}" title="${esc(p.name)}"></iframe>`;
-  openScrim(`<div class="viewer" role="dialog" aria-modal="true">
+  openScrim(`<div class="viewer" role="dialog" aria-modal="true" aria-label="${esc(p.name)}">
     <div class="viewer-bar">
       <span class="nm">${esc(p.name)}</span>
       <span class="meta num">${p.folder ? esc(p.folder) + ' · ' : ''}filed ${fmtFiled(p.createdAt)} · ${bytes(p.blob.size)}</span>
@@ -866,8 +875,8 @@ document.addEventListener('click', e => {
     /* shell */
     case 'nav': go(el.dataset.view); break;
     case 'nav-open': document.body.classList.add('nav-open'); $('#scrim').hidden = false; break;
-    case 'scrim': if (e.target === el) closeOverlay(); break;
-    case 'close': closeOverlay(); break;
+    case 'scrim': if (e.target === el) dismissOverlay(); break;
+    case 'close': dismissOverlay(); break;
     case 'palette': openPalette(); break;
     case 'palette-run': paletteRun(Number(el.dataset.i)); break;
     case 'new-menu':
@@ -917,6 +926,8 @@ document.addEventListener('click', e => {
     case 'cat':
       state.catFilter = el.dataset.cat;
       if (el.dataset.cat !== 'all') state.composerCat = el.dataset.cat;
+      /* the sidebar counts open tasks, so land on the tab those counts describe */
+      if (el.classList.contains('sub')) state.taskTab = 'open';
       go('tasks');
       break;
     case 'task-toggle': toggleTask(id); break;
@@ -957,7 +968,8 @@ document.addEventListener('input', e => {
 
 document.addEventListener('change', e => {
   if (e.target.id === 'paper-file') {
-    const files = e.target.files;
+    /* snapshot first: clearing value empties the live FileList this still points at */
+    const files = Array.from(e.target.files);
     e.target.value = '';
     if (files.length) queueFiles(files);
   }
@@ -973,11 +985,11 @@ document.addEventListener('keydown', e => {
 
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
     e.preventDefault();
-    overlayOpen() ? closeOverlay() : openPalette();
+    overlayOpen() ? dismissOverlay() : openPalette();
     return;
   }
   if (e.key === 'Escape') {
-    if (overlayOpen()) { closeOverlay(); return; }
+    if (overlayOpen()) { dismissOverlay(); return; }
     if (document.body.classList.contains('nav-open')) { document.body.classList.remove('nav-open'); $('#scrim').hidden = true; }
     return;
   }
