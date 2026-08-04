@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Mokashi — household records</title>
+<meta name="theme-color" content="#F1F1EC" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#141613" media="(prefers-color-scheme: dark)">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<div id="app">
+  <aside id="sidebar" aria-label="Sections"></aside>
+  <div id="scrim" hidden></div>
+
+  <div id="main">
+    <header id="topbar"></header>
+    <div id="pane"><div id="view"></div></div>
+  </div>
+</div>
+
+<div id="overlay-root"></div>
+<div id="toast-root" aria-live="polite"></div>
+<input type="file" id="paper-file" accept="image/*,application/pdf" multiple hidden>
+
+<script src="app.js"></script>
+</body>
+</html>
